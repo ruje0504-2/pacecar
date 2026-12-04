@@ -1,6 +1,20 @@
 # Pacecar Switch / Windows 11 ARM64
 
-## Event-driven clocks (2026-12-04, offline candidate)
+## Event-driven clocks on Switch Lite (2026-12-04)
+
+On boot `158238` the owner retained the native ARM64 build together with
+SwitchFan 1.0.0.38 and nvtsdhc Lite 0.5.1.12. SwitchSio ran 0.2.6.0.
+
+| Hardware check | Result on boot `158238` |
+| --- | --- |
+| Installed Pacecar.Switch.exe | Commit `c79fbf1b`, SHA-256 `7ac79f696ef31145f30615238cef5fca54e696c158701a2b89e8249f19dba191`. The interactive instance responded in Session 1 and was restored after the comparison. |
+| `--switch-snapshot` | Exit 0, `native_bridge=true`, `valid=0xFF` including `SwitchRam`. With SwitchFan 1.0.0.38, RAM read **1600 MHz** with `ramSampleAgeMs=0`. |
+| Other snapshot readings | CPU 815.8 MHz, GPU 76.8 MHz (age 0 ms), SoC 37 °C, board 35 °C, battery net power +1.230 W. |
+| Two 5-second windows | **Running** 2,246.71 interrupts/s and 87.14% idle. **Closed** 2,036.71 interrupts/s and 89.84% idle. The four-core difference was **+210 interrupts/s** (rounded). Pacecar makes no `timeBeginPeriod` call. |
+
+In the same windows, SwitchSio accounted for +68.8 ISR calls/s on its WDF
+vector, other WDF vectors for +2.8/s, and `dxgkrnl` and `sdport` each
+for 0.0/s. [Paired interrupt measurements](https://github.com/ruje0504-2/Windows-for-Switch-Drivers/blob/hdh001-winarm-bounded-write/docs/hdh001/dvfs-tray.md#pacecar-on-boot-158238)
 
 Pacecar supports SwitchFan 1.0.0.37 and 1.0.0.38 with KMD 0.1.0.159.
 On .37 a steady EMC clock can have an old readback timestamp. On .38 the
@@ -14,10 +28,6 @@ handshake. With Pattern C, SwitchFan sets `SWFAN_POWER_FLAG_EVENT_GPU_SAMPLE`
 while the event client and its measurement are current. Legacy samples expire
 after 2 seconds. The no-sample sentinel and incomplete power packets leave
 GPU MHz unavailable.
-
-The Switch host tests and native ARM64 cross-build passed. Switch Lite
-acceptance for this build is pending the combined run with
-SwitchFan 1.0.0.38, SwitchSio 0.2.7.0 and nvtsdhc 0.5.1.12.
 
 ## Previous monitor update (2026-11-15)
 

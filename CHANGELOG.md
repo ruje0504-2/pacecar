@@ -12,8 +12,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The Switch overlay keeps valid event-driven RAM and GPU clock readings during
   steady operation with SwitchFan 1.0.0.37/1.0.0.38 and KMD 0.1.0.159. EMC
   mailbox and transition faults clear RAM MHz. Legacy polling retains its
-  6-second RAM and 2-second GPU freshness limits. Combined Switch Lite
-  hardware acceptance is pending.
+  6-second RAM and 2-second GPU freshness limits. On December 4, 2026,
+  Switch Lite boot `158238` passed with SwitchFan 1.0.0.38 and ARM64
+  Pacecar `c79fbf1b` (EXE SHA-256 prefix `7ac79f696ef3`). The retained
+  overlay reported 1600 MHz RAM at age 0 ms and `--switch-snapshot`
+  exited 0 with `valid=0xFF`. Two 5-second windows measured 2,246.71
+  interrupts/s while running and 2,036.71/s while closed (+210/s).
+  Pacecar makes no `timeBeginPeriod` call. [Hardware results](README.switch.md#event-driven-clocks-on-switch-lite-2026-12-04)
 
 ## [0.2.0] - 2026-10-04
 
