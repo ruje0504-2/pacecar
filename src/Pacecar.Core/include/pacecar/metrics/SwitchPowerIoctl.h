@@ -26,7 +26,7 @@ enum SwFanPowerMode {
     SwFanPowerModeOcAll           = 4,
     SwFanPowerModePerfAll         = 5,
     SwFanPowerModePerfOcAll       = 6,
-    SwFanPowerModeDefaultFixed    = 7, /* separate Windows recovery baseline */
+    SwFanPowerModeDefaultFixed    = 7, /* internal failure recovery; normal baseline is Handheld */
     SwFanPowerModeCount           = 8
 };
 
@@ -40,6 +40,7 @@ typedef struct { unsigned int Version, BusyPermille; } SWFAN_CPU_LOAD;
 #define SWFAN_POWER_FLAG_GPU_BRIDGE_SEEN 0x04u
 #define SWFAN_POWER_FLAG_SCREEN_OFF      0x08u
 #define SWFAN_POWER_FLAG_LIVE_GPU_COUNTER 0x10u
+#define SWFAN_POWER_FLAG_EVENT_GPU_SAMPLE 0x20u /* change-only counter, age zero while current */
 
 typedef struct _SWFAN_POWER_STATUS {
     unsigned int Version;          /* SWFAN_POWER_STATUS_VERSION (2) */
@@ -50,7 +51,7 @@ typedef struct _SWFAN_POWER_STATUS {
     unsigned int CpuActualKhz;     /* live CAR PLLX or DFLL monitor readback in kHz */
     unsigned int CpuBootKhz;       /* UEFI boot PLLX safe step (~998400 kHz) */
     unsigned int CpuMv;            /* live MAX77812 M4 readback in mV */
-    unsigned int RamActualKhz;     /* UEFI EMC rate in kHz; zero means unavailable */
+    unsigned int RamActualKhz;     /* Cached runtime EMC rate in kHz; zero means unavailable */
     unsigned int GpuPolicyMode;    /* 0 = Fixed, 1 = HighOPT NAPLL DVFS */
     unsigned int GpuPolicyMinKhz;  /* policy floor in kHz */
     unsigned int GpuPolicyMaxKhz;  /* policy ceiling in kHz */

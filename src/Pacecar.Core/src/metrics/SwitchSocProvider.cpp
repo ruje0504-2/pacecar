@@ -1,11 +1,55 @@
 #include "pacecar/metrics/SwitchSocProvider.h"
-#include "pacecar/metrics/SwitchPowerIoctl.h"
-#include "pacecar/metrics/SwitchEmcIoctl.h"
 #include "pacecar/metrics/SwitchBatteryTelemetry.h"
-#include <array>
 #include <utility>
 
 namespace pacecar::metrics {
+void ApplySwitchEmcStatus(SwitchSocMetrics& sample, const SWFAN_EMC_STATUS& emc, std::size_t bytes)
+{
+    if (bytes < sizeof(emc) || emc.Version != SWFAN_EMC_STATUS_VERSION)
+        return;
+
+    sample.ramSampleAgeMs = emc.SampleAgeMs;
+    constexpr auto faults = SWFAN_EMC_MAILBOX_FAULT | SWFAN_EMC_TRANSITION_FAULT;
+    // .37 reports time since the last readback. .38 reports zero for the same valid cache.
+    if ((emc.Flags & SWFAN_EMC_RATE_VALID) && emc.ActualKhz && !(emc.Flags & faults) &&
+        ((emc.Flags & SWFAN_EMC_EVENT_DRIVEN) || emc.SampleAgeMs <= 6000))
+    {
+        sample.ramKhz = emc.ActualKhz;
+        sample.valid |= SwitchRam;
+    }
+}
+
+bool ApplySwitchPowerStatus(SwitchSocMetrics& sample, const SWFAN_POWER_STATUS& power, std::size_t bytes)
+{
+    if (bytes < offsetof(SWFAN_POWER_STATUS, CpuPolicyMinKhz) || !power.IsLite ||
+        (power.Version != 1 && power.Version != SWFAN_POWER_STATUS_VERSION))
+        return false;
+
+    sample.nativeBridge = true;
+    sample.cpuKhz = power.CpuActualKhz;
+    sample.gpuKhz = power.GpuReportedKhz;
+    sample.fanPwm = power.FanDuty;
+    sample.cpuMv = power.CpuMv;
+    sample.gpuUv = power.GpuReportedUv;
+    if (sample.cpuKhz) sample.valid |= SwitchCpu;
+    if (sample.fanPwm <= 236) sample.valid |= SwitchFan;
+    if (power.Version == SWFAN_POWER_STATUS_VERSION && bytes >= sizeof(power))
+    {
+        sample.gpuSampleAgeMs = power.GpuSampleAgeMs;
+        if (power.GpuReportedKhz && power.GpuSampleAgeMs != UINT32_MAX &&
+            (power.Flags & SWFAN_POWER_FLAG_LIVE_GPU_COUNTER) &&
+            ((power.Flags & SWFAN_POWER_FLAG_EVENT_GPU_SAMPLE) || power.GpuSampleAgeMs <= 2000))
+            sample.valid |= SwitchGpu;
+        if (power.TempValid && power.TempSampleAgeMs <= 6000)
+        {
+            sample.socTempC = power.SocTempC;
+            sample.boardTempC = power.BoardTempC;
+            sample.valid |= SwitchSocTemp | SwitchBoardTemp;
+        }
+    }
+    return true;
+}
+
 namespace {
 class Win32SwitchSocSource final : public ISwitchSocSource {
 public:
@@ -37,27 +81,10 @@ public:
             const BOOL emcOk=DeviceIoControl(h,IOCTL_SWFAN_GET_EMC_STATUS,nullptr,0,&emc,sizeof(emc),&emcBytes,nullptr);
             s.ramError=emcOk?ERROR_SUCCESS:GetLastError();
             CloseHandle(h);
-            if(emcOk && emcBytes>=sizeof(emc) && emc.Version==SWFAN_EMC_STATUS_VERSION) {
-                s.ramSampleAgeMs=emc.SampleAgeMs;
-                if((emc.Flags&SWFAN_EMC_RATE_VALID) && emc.SampleAgeMs<=6000 && emc.ActualKhz) {
-                    s.ramKhz=emc.ActualKhz;s.valid|=SwitchRam;
-                }
-            }
-            if (ok && bytes>=19*sizeof(DWORD) && power.IsLite && (power.Version==1 || power.Version==2)) {
-                s.nativeBridge=true;s.cpuKhz=power.CpuActualKhz;s.gpuKhz=power.GpuReportedKhz;
-                s.fanPwm=power.FanDuty;s.cpuMv=power.CpuMv;s.gpuUv=power.GpuReportedUv;
-                if(s.cpuKhz)s.valid|=SwitchCpu;
-                if(s.fanPwm<=236)s.valid|=SwitchFan;
-                if(power.Version==2 && bytes>=sizeof(power)) {
-                    s.gpuSampleAgeMs=power.GpuSampleAgeMs;
-                    if(s.gpuKhz && s.gpuSampleAgeMs<=2000 && (power.Flags&SWFAN_POWER_FLAG_LIVE_GPU_COUNTER))s.valid|=SwitchGpu;
-                    if(power.TempValid && power.TempSampleAgeMs<=6000) {
-                        s.socTempC=power.SocTempC;s.boardTempC=power.BoardTempC;
-                        s.valid|=SwitchSocTemp|SwitchBoardTemp;
-                    }
-                }
+            if (emcOk)
+                ApplySwitchEmcStatus(s, emc, emcBytes);
+            if (ok && ApplySwitchPowerStatus(s, power, bytes))
                 return s;
-            }
         } else s.error=GetLastError();
         // Fan 13 updates CPU/PWM/TMP451 registry diagnostics every two seconds.
         // No boot GPU value is promoted into a live GPU clock measurement.

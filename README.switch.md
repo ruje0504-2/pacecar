@@ -1,6 +1,25 @@
 # Pacecar Switch / Windows 11 ARM64
 
-## Current monitor update (2026-11-15)
+## Event-driven clocks (2026-12-04, offline candidate)
+
+Pacecar supports SwitchFan 1.0.0.37 and 1.0.0.38 with KMD 0.1.0.159.
+On .37 a steady EMC clock can have an old readback timestamp. On .38 the
+same valid cache reports age zero. With `SWFAN_EMC_EVENT_DRIVEN`, Pacecar
+displays measured RAM MHz while `SWFAN_EMC_RATE_VALID` and a nonzero clock
+are present. A mailbox or transition fault clears the readout. Polling
+drivers retain the 6-second freshness limit.
+
+The GPU readout requires a nonzero KMD hardware counter sample and the live-counter
+handshake. With Pattern C, SwitchFan sets `SWFAN_POWER_FLAG_EVENT_GPU_SAMPLE`
+while the event client and its measurement are current. Legacy samples expire
+after 2 seconds. The no-sample sentinel and incomplete power packets leave
+GPU MHz unavailable.
+
+The Switch host tests and native ARM64 cross-build passed. Switch Lite
+acceptance for this build is pending the combined run with
+SwitchFan 1.0.0.38, SwitchSio 0.2.7.0 and nvtsdhc 0.5.1.12.
+
+## Previous monitor update (2026-11-15)
 
 | Field / behavior | Source and status |
 |---|---|
@@ -34,8 +53,8 @@ optional per-user start-at-login entry.
 | Field | Actual source / meaning |
 |---|---|
 | CPU MHz | CAR PLLX or DFLL monitor, not Windows' nominal 1.00 GHz |
-| GPU MHz | Fresh KMD GPCCLK sample through SwitchFan power ABI v2 |
-| RAM MHz | Fresh runtime BPMP readback through the cached EMC IOCTL; dynamic clock, stale/error shown as unavailable |
+| GPU MHz | Live KMD GPCCLK sample from SwitchFan power ABI v2, with event validity or a sample age of at most 2 seconds |
+| RAM MHz | Valid runtime BPMP readback from the EMC IOCTL, with event validity or a sample age of at most 6 seconds |
 | Fan PWM | Fan duty percentage; no tachometer/RPM feedback exists |
 | SoC / board temperature | TMP451 remote / local sensor respectively |
 | Battery % | Windows battery driver; charging/external power also indicated |
@@ -44,9 +63,8 @@ optional per-user start-at-login entry.
 
 Missing/stale sensor values show `--`. Old SwitchFan 13 supports only fresh
 registry CPU/PWM/temperature data and static firmware EMC data. Its boot GPU
-reading is never advertised as live. ABI v2 GPU data must be no older than two
-seconds and carry the new KMD live-counter handshake. GPU sampling happens at
-idle boundaries; continuous activity can make the sample unavailable. TMP451
+reading is never advertised as live. GPU sampling happens at idle boundaries.
+Continuous activity can delay a new hardware counter reading. TMP451
 readings expire after six seconds. SoC temperature is not an independently
 measured CPU/GPU junction temperature.
 

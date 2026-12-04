@@ -2,8 +2,15 @@
 // SwitchFan public ABI is mirrored in SwitchPowerIoctl.h from WindowsDrivers;
 // no raw MMIO or vendor desktop sensor driver runs inside this application.
 #include "pacecar/metrics/IMetricProvider.h"
+#include "pacecar/metrics/SwitchEmcIoctl.h"
+#include "pacecar/metrics/SwitchPowerIoctl.h"
+#include <cstddef>
 #include <memory>
 namespace pacecar::metrics {
+// Decode each successful IOCTL reply into the current poll's fresh SoC sample.
+void ApplySwitchEmcStatus(SwitchSocMetrics& sample, const SWFAN_EMC_STATUS& emc, std::size_t bytes);
+bool ApplySwitchPowerStatus(SwitchSocMetrics& sample, const SWFAN_POWER_STATUS& power, std::size_t bytes);
+
 class ISwitchSocSource {
 public:
     virtual ~ISwitchSocSource()=default;

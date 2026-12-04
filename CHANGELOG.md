@@ -5,6 +5,16 @@ All notable changes to Pacecar are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- The Switch overlay keeps valid event-driven RAM and GPU clock readings during
+  steady operation with SwitchFan 1.0.0.37/1.0.0.38 and KMD 0.1.0.159. EMC
+  mailbox and transition faults clear RAM MHz. Legacy polling retains its
+  6-second RAM and 2-second GPU freshness limits. Combined Switch Lite
+  hardware acceptance is pending.
+
 ## [0.2.0] - 2026-10-04
 
 The native rewrite: a ground-up C++20 Win32/Direct2D implementation replacing the original
