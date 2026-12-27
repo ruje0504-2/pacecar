@@ -104,6 +104,7 @@ class Sampler
     friend struct SamplerPoolTestAccess;
     void ThreadMain();
     void TickOnce();
+    void SetForegroundTargets(std::uint32_t pid, std::uint32_t capturePid) noexcept;
     void PublishFrame(std::shared_ptr<const pacecar::metrics::MetricsSnapshot> snapshot);
     void BuildProviders(const pacecar::Config& config);
     void UpdateHelperEnabled() noexcept;

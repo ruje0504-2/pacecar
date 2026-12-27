@@ -68,7 +68,7 @@ optional per-user start-at-login entry.
 | Fan PWM | Fan duty percentage; no tachometer/RPM feedback exists |
 | SoC / board temperature | TMP451 remote / local sensor respectively |
 | Battery % | Windows battery driver; charging/external power also indicated |
-| Application FPS | Foreground process's kernel Presents or redirected GDI surface updates |
+| Application FPS | Foreground application Presents or GDI updates. On the desktop, session DWM Presents |
 | Graphics API | tgd3d, Vulkan, Zink, DXVK(DX9), DXVK(DX10) or DXVK(DX11) |
 
 Missing/stale sensor values show `--`. Old SwitchFan 13 supports only fresh
@@ -109,7 +109,24 @@ refresh require independent observations.
 
 API identification follows the foreground application even with FPS disabled.
 Event 2, version 1 of the local frame-sample ETW provider exposes the widget’s API target PID, API identifier and FPS target PID as three unsigned 32-bit values.
-On the shell desktop, the API field follows Explorer’s graphics device, while game FPS capture is idle. Pacecar clears both targets on its own foreground window.
+On the shell desktop and the taskbar, the API field follows Explorer’s graphics
+device. With FPS capture enabled, the FPS field counts kernel Present events from
+the compositor (dwm.exe) in the same Windows session. This is the rate at which
+the desktop submits frames. It can be low while the display refreshes at 60 Hz.
+If the compositor cannot be identified or fresh samples stop, the reading clears.
+File Explorer windows and games keep their own process as the target. Pacecar
+clears both targets on its own foreground window.
+
+The Switch overlay checks foreground order every 500 ms when always-on-top
+is enabled. If a composed fullscreen window covers the same monitor above
+the visible overlay, the overlay restores its topmost position without taking
+focus. True exclusive scanout paths may bypass composition.
+
+[Desktop samples from the Switch Lite](docs/progress/switch-desktop-fps-20261227.json)
+show 12 valid readings between 0.897 and 53.141 FPS. A separate File Explorer
+capture targeted Explorer. The owner confirmed fullscreen visibility and a game
+FPS reading with Warcraft III on the preceding fullscreen fix.
+
 DXVK needs matching DLL
 metadata or DXVK initialization/config strings; a filename such as `d3d11.dll`
 alone is not evidence. The DX10 wrapper is classified ahead of its D3D11
@@ -163,7 +180,7 @@ selector checks; headless unavailable-driver behavior. Source controls live in
 `--switch-snapshot` prints the current read-only JSON measurement and returns
 0 for the native bridge, 3 when unavailable; this is not GPU acceptance.
 
-On Switch Lite, the installed ARM64 overlay identified the shell desktop as tgd3d
+In the 2026-11-18 run, the installed ARM64 overlay identified the shell desktop as tgd3d
 1.285 seconds after focus changed. Seven consecutive widget samples reported tgd3d.
 FPS capture was enabled and all eight frame samples had no game FPS. A separate
 tgd3d trace recorded 23 successful DWM Presents in 8.097 seconds. An earlier

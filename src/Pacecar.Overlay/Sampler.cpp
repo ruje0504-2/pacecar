@@ -4,6 +4,11 @@
 #include "targetver.h"
 
 #include "Sampler.h"
+#ifdef PACECAR_SWITCH
+#include "SwitchDesktop.h"
+#include <wtsapi32.h>
+#include <tlhelp32.h>
+#endif
 
 #include <algorithm>
 #include <cstdio>
@@ -45,12 +50,58 @@ bool ApplyEcoQos(HANDLE thread) noexcept
     return SetThreadInformation(thread, ThreadPowerThrottling, &state, sizeof(state)) != FALSE;
 }
 
+#ifdef PACECAR_SWITCH
+std::uint32_t CurrentCompositorPid() noexcept
+{
+    DWORD session = 0;
+    if (!ProcessIdToSessionId(GetCurrentProcessId(), &session)) return 0;
+    WTS_PROCESS_INFOW* list = nullptr;
+    DWORD count = 0;
+    DWORD pid = 0;
+    if (WTSEnumerateProcessesW(WTS_CURRENT_SERVER_HANDLE, 0, 1, &list, &count))
+    {
+        for (DWORD i = 0; i < count; ++i)
+        {
+            if (list[i].SessionId == session && list[i].pProcessName &&
+                _wcsicmp(list[i].pProcessName, L"dwm.exe") == 0)
+            {
+                pid = list[i].ProcessId;
+                break;
+            }
+        }
+        WTSFreeMemory(list);
+    }
+    if (pid) return pid;
+
+    // A restricted logon may get an incomplete WTS list. Keep the same session
+    // restriction and fail closed if the owner of the compositor is ambiguous.
+    const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snapshot == INVALID_HANDLE_VALUE) return 0;
+    PROCESSENTRY32W entry{};
+    entry.dwSize = sizeof(entry);
+    if (Process32FirstW(snapshot, &entry))
+    {
+        do {
+            DWORD owner = 0;
+            if (!_wcsicmp(entry.szExeFile, L"dwm.exe") &&
+                ProcessIdToSessionId(entry.th32ProcessID, &owner) && owner == session)
+            {
+                pid = entry.th32ProcessID;
+                break;
+            }
+        } while (Process32NextW(snapshot, &entry));
+    }
+    CloseHandle(snapshot);
+    return pid;
+}
+#endif
+
 struct ForegroundTarget {
     std::uint32_t pid = 0;
-    bool captureFrames = false;
+    std::uint32_t framePid = 0;
 };
 
-ForegroundTarget QueryForegroundTarget() noexcept
+ForegroundTarget QueryForegroundTarget(bool captureEnabled) noexcept
 {
     const HWND window = GetForegroundWindow();
     DWORD pid = 0;
@@ -65,15 +116,12 @@ ForegroundTarget QueryForegroundTarget() noexcept
     {
         wchar_t name[64]{};
         GetClassNameW(window, name, ARRAYSIZE(name));
-        if (window == shell || wcscmp(name, L"Progman") == 0 || wcscmp(name, L"WorkerW") == 0 ||
-            wcscmp(name, L"Shell_TrayWnd") == 0 || wcscmp(name, L"Shell_SecondaryTrayWnd") == 0)
-        {
-            // Explorer can own an active graphics device even while game FPS is idle.
-            return {pid, false};
-        }
+        static thread_local DesktopFrameTarget compositor;
+        return {pid, compositor.Select(pid, IsDesktopSurface(window == shell, name),
+                                       captureEnabled, GetTickCount64(), CurrentCompositorPid)};
     }
 #endif
-    return {pid, true};
+    return {pid, captureEnabled ? pid : 0u};
 }
 
 // Stops background sampling from raising the platform timer resolution (best-effort).
@@ -261,8 +309,8 @@ void Sampler::TickOnce()
     {
         // API identification is read-only and also follows the foreground app
         // when the optional elevated FPS capture is disabled.
-        const auto target = QueryForegroundTarget();
-        SetForegroundPid(target.pid, target.captureFrames);
+        const auto target = QueryForegroundTarget(frameCaptureEnabled_.load(std::memory_order_relaxed));
+        SetForegroundTargets(target.pid, target.framePid);
     }
 
     // Unused display frames must release their snapshots before the aggregator
@@ -342,8 +390,12 @@ std::chrono::milliseconds Sampler::Interval() const noexcept
 
 void Sampler::SetForegroundPid(std::uint32_t pid, bool captureFrames) noexcept
 {
+    SetForegroundTargets(pid, captureFrames ? pid : 0);
+}
+
+void Sampler::SetForegroundTargets(std::uint32_t pid, std::uint32_t capturePid) noexcept
+{
     foregroundPid_.store(pid, std::memory_order_relaxed);
-    const auto capturePid = captureFrames ? pid : 0;
     const auto previousCapturePid = frameTargetPid_.exchange(capturePid, std::memory_order_relaxed);
     if (gpuProvider_)
     {

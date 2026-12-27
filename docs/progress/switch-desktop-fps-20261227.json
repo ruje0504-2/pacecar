@@ -1,0 +1,25 @@
+{
+  "scope": "Switch Lite Windows ARM64 .163. Live widget ETW events 1 and 2. Shell foreground and DWM kernel submissions. This is not a screen refresh measurement.",
+  "source": "12 successive samples over 13 seconds, no reported event loss",
+  "abi": "ARM64",
+  "sha256": "f29b27c1d47ef2fcd6022d247334b4a1382ce7b19e3bb4dc98a5dbffaabce9fa",
+  "foreground_api_pid": 4712,
+  "compositor_pid": 1376,
+  "fps": [
+    1.178,
+    2.844,
+    0.921,
+    0.982,
+    2.823,
+    0.998,
+    1.577,
+    1.815,
+    0.897,
+    5.881,
+    53.141,
+    29.068
+  ],
+  "valid": 12,
+  "invalid": 0,
+  "original_settings_preserved": true
+}
