@@ -4,6 +4,9 @@
 #include "targetver.h"
 
 #include "OverlayWindow.h"
+#ifdef PACECAR_SWITCH
+#include "SwitchZOrder.h"
+#endif
 
 #include <algorithm>
 #include <cstddef>
@@ -28,6 +31,27 @@ constexpr wchar_t kWindowClassName[] = L"PacecarOverlayWindow";
 
 // Hit-test border for interactive edge/corner resizing, in DIPs.
 constexpr float kResizeBorderDip = 6.0f;
+
+#ifdef PACECAR_SWITCH
+constexpr UINT_PTR kFullscreenOrderTimer = 0x5357;
+bool CoveredByForegroundGame(HWND overlay)
+{
+    if (!IsWindowVisible(overlay) || IsIconic(overlay)) return false;
+    const HWND game = GetForegroundWindow();
+    if (!game || game == overlay || game == GetShellWindow() || game == GetDesktopWindow() ||
+        !IsWindowVisible(game) || IsIconic(game)) return false;
+    DWORD pid = 0;
+    if (!GetWindowThreadProcessId(game, &pid) || pid == GetCurrentProcessId()) return false;
+    const HMONITOR monitor = MonitorFromWindow(overlay, MONITOR_DEFAULTTONULL);
+    if (!monitor || MonitorFromWindow(game, MONITOR_DEFAULTTONULL) != monitor) return false;
+    MONITORINFO m{};
+    m.cbSize = sizeof(m);
+    RECT bounds{};
+    if (!GetMonitorInfoW(monitor, &m) || !GetWindowRect(game, &bounds) ||
+        !CoversDisplay(bounds, m.rcMonitor)) return false;
+    return ForegroundAbove(overlay, game, [](HWND w) { return GetWindow(w, GW_HWNDPREV); });
+}
+#endif
 
 ATOM g_windowClass = 0;
 
@@ -204,6 +228,11 @@ bool OverlayWindow::Create(HINSTANCE instance, const OverlayOptions& options,
         if (InitializeRenderer(recipe, placement))
         {
             RegisterSessionNotifications();
+#ifdef PACECAR_SWITCH
+            // A fullscreen transition can reorder an existing topmost game
+            // without any style, visibility or placement change on our window.
+            SetTimer(hwnd_, kFullscreenOrderTimer, 500, nullptr);
+#endif
             return true;
         }
 
@@ -558,6 +587,18 @@ LRESULT OverlayWindow::HandleMessage(UINT message, WPARAM wParam, LPARAM lParam)
 {
     switch (message)
     {
+#ifdef PACECAR_SWITCH
+    case WM_TIMER:
+        if (wParam == kFullscreenOrderTimer)
+        {
+            if (options_.alwaysOnTop && !renderingSuspended_ && CoveredByForegroundGame(hwnd_))
+            {
+                ReassertTopmost(); // SWP_NOACTIVATE preserves game focus.
+            }
+            return 0;
+        }
+        break;
+#endif
     case WM_ERASEBKGND:
         return 1; // The renderer owns every pixel; never let USER paint the background.
     case WM_PAINT: {
@@ -727,6 +768,9 @@ LRESULT OverlayWindow::HandleMessage(UINT message, WPARAM wParam, LPARAM lParam)
         }
         return 0;
     case WM_DESTROY:
+#ifdef PACECAR_SWITCH
+        KillTimer(hwnd_, kFullscreenOrderTimer);
+#endif
         if (sessionNotificationsRegistered_ && hwnd_ != nullptr)
         {
             WTSUnRegisterSessionNotification(hwnd_);
