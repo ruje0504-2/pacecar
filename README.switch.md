@@ -1,5 +1,19 @@
 # Pacecar Switch / Windows 11 ARM64
 
+[FPS and API identification](#fps-and-api-identification) · [Sensor readings](#display-and-controls) · [Test results](#verification-and-remaining-acceptance)
+
+| Foreground window | FPS source | API target |
+| --- | --- | --- |
+| Game or app | Application Presents or GDI updates | Foreground process |
+| Desktop or taskbar | Session compositor (`dwm.exe`) | Explorer |
+| File Explorer window | Explorer | Explorer |
+| Pacecar | Cleared | Cleared |
+
+[Switch Lite measurements](docs/progress/switch-desktop-fps-20261227.json) recorded 12 desktop samples from 0.897 to 53.141 FPS. The desktop can submit very few frames while the panel refreshes at 60 Hz. Exclusive fullscreen games may hide the overlay.
+
+<details>
+<summary>Earlier sensor and power tests</summary>
+
 ## Event-driven clocks on Switch Lite (2026-12-04)
 
 On boot `158238` the owner retained the native ARM64 build together with
@@ -35,9 +49,9 @@ GPU MHz unavailable.
 |---|---|
 | CPU / GPU / RAM | Fresh SwitchFan hardware readbacks; RAM uses the cached EMC IOCTL, never the old UEFI clock |
 | Battery power | Battery14 cached MAX17050 current × voltage; positive charging, negative discharge; displayed as battery net watts |
-| Power unavailable | Old driver, invalid calibration, failed read or sample older than6s renders `--`; real zero remains0.0W |
-| Panel background | Default50% opacity (50% transparent), per latest user selection; text is unaffected |
-| Startup | Per-user interactive scheduled task,60s after logon; existing single-instance behavior retained |
+| Power unavailable | Stale or invalid data shows `--`. A valid zero reads 0.0 W. |
+| Panel background | 50% opacity by default. Text stays opaque. |
+| Startup | Per-user task starts one instance 60 seconds after logon. |
 | Native acceptance | Battery14 fresh0xAC/0x7fff gauge sample verified:3.966875V, -57.5mA, -0.228095W. With Fan33 both apps were responding in session1 after boot16:11:46UTC; owner manual testing subsequently passed |
 
 On AC power the battery-power column is not total system or charger input power.
@@ -45,6 +59,8 @@ CPU/GPU wattage has no verified sensor source and is not estimated from clocks.
 The telemetry query reads a cached structure; the overlay does not issue I2C
 transactions per frame. Battery charge limits are controlled independently.
 
+
+</details>
 
 Native C++20/Win32/Direct2D port of [binbuf/pacecar](https://github.com/binbuf/pacecar/tree/ab52b8e8ca860535dae6ee639dd7c9858ab6a509).
 The upstream source and attribution are retained. The upstream revision has no
@@ -68,7 +84,7 @@ optional per-user start-at-login entry.
 | Fan PWM | Fan duty percentage; no tachometer/RPM feedback exists |
 | SoC / board temperature | TMP451 remote / local sensor respectively |
 | Battery % | Windows battery driver; charging/external power also indicated |
-| Application FPS | Foreground application Presents or GDI updates. On the desktop, session DWM Presents |
+| Battery power | Net battery watts. Positive values indicate charging and negative values indicate discharge. |
 | Graphics API | tgd3d, Vulkan, Zink, DXVK(DX9), DXVK(DX10) or DXVK(DX11) |
 
 Missing/stale sensor values show `--`. Old SwitchFan 13 supports only fresh
@@ -107,28 +123,17 @@ a fresh sample, evaluated at the configured sampling cadence. These rates
 measure application submissions. Window composition and physical panel
 refresh require independent observations.
 
-API identification follows the foreground application even with FPS disabled.
-Event 2, version 1 of the local frame-sample ETW provider exposes the widget’s API target PID, API identifier and FPS target PID as three unsigned 32-bit values.
-On the shell desktop and the taskbar, the API field follows Explorer’s graphics
-device. With FPS capture enabled, the FPS field counts kernel Present events from
-the compositor (dwm.exe) in the same Windows session. This is the rate at which
-the desktop submits frames. It can be low while the display refreshes at 60 Hz.
-If the compositor cannot be identified or fresh samples stop, the reading clears.
-File Explorer windows and games keep their own process as the target. Pacecar
-clears both targets on its own foreground window.
+API detection runs even when FPS capture is off. The local ETW provider
+records the API target PID, API identifier and FPS target PID in event 2,
+version 1. If Pacecar loses the compositor or stops receiving samples, it
+clears the desktop frame rate.
 
-The Switch overlay checks foreground order every 500 ms when always-on-top
-is enabled. If a composed fullscreen window covers the same monitor above
-the visible overlay, the overlay restores its topmost position without taking
-focus. True exclusive scanout paths may bypass composition.
+With always-on-top enabled, Pacecar checks window order every 500 ms.
+It restores its position over a composed fullscreen window without taking
+focus. The owner confirmed overlay visibility and game FPS in Warcraft III.
+A separate File Explorer test tracked Explorer.
 
-[Desktop samples from the Switch Lite](docs/progress/switch-desktop-fps-20261227.json)
-show 12 valid readings between 0.897 and 53.141 FPS. A separate File Explorer
-capture targeted Explorer. The owner confirmed fullscreen visibility and a game
-FPS reading with Warcraft III on the preceding fullscreen fix.
-
-DXVK needs matching DLL
-metadata or DXVK initialization/config strings; a filename such as `d3d11.dll`
+DXVK needs matching DLL metadata or DXVK initialization/config strings; a filename such as `d3d11.dll`
 alone is not evidence. The DX10 wrapper is classified ahead of its D3D11
 implementation DLL. Mixed DXVK9/11 or Zink/DXVK evidence remains unconfirmed.
 Vulkan and in-process Zink use the matching Mesa patch's per-process live
@@ -141,11 +146,11 @@ OpenGL labels are intentionally absent.
 
 The reviewed installer places `Pacecar.Switch.exe` in
 `%LOCALAPPDATA%\SwitchWOA\Pacecar` and registers an interactive per-user logon
-task with60-second delay. Switch Power has its own10-second task. The current
+task with a 60-second delay. Switch Power has its own 10-second task. The current
 device has no tool desktop shortcuts; `打开硬件工具.cmd` reopens both apps without
 resetting modes or changing autostart. Its source and the shared update installer
 are in [WindowsDrivers](https://github.com/ruje0504-2/Windows-for-Switch-Drivers/tree/hdh001-winarm-bounded-write/app).
-The optional FPS helper remains separate and disabled for this acceptance round.
+FPS capture requires the optional helper and UAC approval.
 Settings live in `%APPDATA%\PacecarSwitch\config.json`.
 Pacecar flushes changes before replacing this file. If it is missing or damaged,
 Pacecar can load the last valid settings from `config.json.bak` in the same directory.

@@ -1,5 +1,3 @@
-> Switch / Windows ARM64 integration: see [README.switch.md](README.switch.md) for live CPU/GPU/RAM telemetry, battery net power and the native tray/monitor.
-
 <div align="center">
 
 # Pacecar
@@ -11,11 +9,23 @@ Native Win32 + Direct2D + DirectWrite · C++20 · static CRT · no runtime depen
 [![Build](https://img.shields.io/badge/build-MSBuild%20%2B%20vcpkg-blue)](#build-from-source)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078D6)](#requirements)
 [![Tests](https://img.shields.io/badge/tests-Google%20Test-34A853)](#testing)
-[![Overhead](https://img.shields.io/badge/design-goal-%3C15%20MB%20private%20WS-yellow)](#performance)
+[![Overhead](https://img.shields.io/badge/design-goal-%3C15%20MB%20private%20WS-yellow)](#performance--privacy)
 
 <img src="assets/screenshot.png" alt="Pacecar overlay running over a desktop" width="430">
 
 </div>
+
+## Nintendo Switch Lite · Windows ARM64
+
+| Feature | Switch source [`7713c58`](https://github.com/ruje0504-2/pacecar/commit/7713c58b03e27984fc5f36f3a657b0ac29fda272) |
+| --- | --- |
+| [Game FPS](README.switch.md#fps-and-api-identification) | Tracks the foreground game. The overlay stays visible over composed fullscreen windows. |
+| [Desktop FPS](docs/progress/switch-desktop-fps-20261227.json) | Counts DWM submissions. The API label follows Explorer. |
+| [Sensors](README.switch.md#display-and-controls) | Shows CPU, GPU and RAM clocks, temperatures, fan duty and net battery power. |
+
+[Switch guide](README.switch.md) · [Test results](README.switch.md#verification-and-remaining-acceptance)
+
+## Windows x64
 
 Pacecar shows the numbers you actually care about while you play or benchmark — CPU, memory, GPU,
 network, disk, and ping — as a translucent, draggable, click-through overlay that stays out of the
